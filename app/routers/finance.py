@@ -82,9 +82,11 @@ async def _get_current_year(db: AsyncSession) -> Optional[MasonicYear]:
 
 async def _get_or_create_config(db: AsyncSession, year_id: int) -> ContributionConfig:
     r = await db.execute(
-        select(ContributionConfig).where(ContributionConfig.masonic_year_id == year_id)
+        select(ContributionConfig)
+        .where(ContributionConfig.masonic_year_id == year_id)
+        .order_by(ContributionConfig.id)
     )
-    cfg = r.scalar_one_or_none()
+    cfg = r.scalars().first()
     if not cfg:
         cfg = ContributionConfig(
             masonic_year_id=year_id,
@@ -1850,9 +1852,11 @@ async def _compute_bilan(
 
     # Config capitation (taux unitaires)
     cfg_r = await db.execute(
-        select(ContributionConfig).where(ContributionConfig.masonic_year_id == selected_year.id)
+        select(ContributionConfig)
+        .where(ContributionConfig.masonic_year_id == selected_year.id)
+        .order_by(ContributionConfig.id)
     )
-    contrib_cfg = cfg_r.scalar_one_or_none()
+    contrib_cfg = cfg_r.scalars().first()
 
     # Cotisations nettes (part associative seule, sans capitation)
     total_cotisations_nettes = total_cotisations - total_capitation_encaissee
