@@ -50,9 +50,14 @@ async def test_sister_member_gendered_correctly(fiscal_year, quitus):
     issuer = _member("S", lodge_function=LodgeFunction.TRESORIER)
     pdf_bytes = build_quitus_pdf(member, None, fiscal_year, quitus, None, issuer)
     text = _pdf_text(pdf_bytes)
-    assert "Sœur Test Membre" in text
+    # "S:." écriture maçonnique, pas "Sœur XXX" (cf. retour utilisateur :
+    # "on croirait un nom de moine")
+    assert "Test Membre" in text
+    assert "Sœur Test Membre" not in text
     assert "Trésorière" in text
     assert "Frère Test Membre" not in text
+    assert "La S∴" in text
+    assert "la sœur" in text
 
 
 @pytest.mark.asyncio
@@ -61,9 +66,12 @@ async def test_brother_member_gendered_correctly(fiscal_year, quitus):
     issuer = _member("F", lodge_function=LodgeFunction.TRESORIER)
     pdf_bytes = build_quitus_pdf(member, None, fiscal_year, quitus, None, issuer)
     text = _pdf_text(pdf_bytes)
-    assert "Frère Test Membre" in text
+    assert "Test Membre" in text
+    assert "Frère Test Membre" not in text
     assert "Trésorier" in text
     assert "Trésorière" not in text
+    assert "Le F∴" in text
+    assert "le frère" in text
 
 
 @pytest.mark.asyncio

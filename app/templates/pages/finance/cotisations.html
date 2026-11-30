@@ -204,6 +204,7 @@
         <tbody class="divide-y divide-gray-50">
           {% for m in members_list %}
           {% set contrib = contributions_map.get(m.id) %}
+          {% set fpd = full_payment_date(contrib) if contrib else none %}
 
           {# Calculer si la ligne doit être affichée selon le filtre #}
           {% set show = true %}
@@ -214,7 +215,7 @@
 
           {% if show %}
           <tr class="hover:bg-gray-50 group"
-              x-data="{ openPay: false, openAssign: false }">
+              x-data="{ openPay: false, openAssign: false, openQuitus: false }">
 
             <!-- Nom -->
             <td class="px-5 py-3">
@@ -371,12 +372,37 @@
 
                 <!-- Quitus -->
                 {% if contrib and contrib.status.value in ['PAID','EXEMPT'] and not contrib.quitus %}
-                <form method="post" action="/finance/cotisations/{{ contrib.id }}/quitus"
-                      onsubmit="return confirm('Émettre le quitus pour ce frère ?')">
-                  <button type="submit" class="text-xs text-gray-400 hover:text-green-600 px-1 py-1" title="Émettre quitus">📜</button>
-                </form>
+                  {% if fpd %}
+                  <button type="button" @click="openQuitus = !openQuitus"
+                          class="text-xs text-gray-400 hover:text-green-600 px-1 py-1" title="Émettre quitus">📜</button>
+                  {% else %}
+                  <form method="post" action="/finance/cotisations/{{ contrib.id }}/quitus"
+                        onsubmit="return confirm('Émettre le quitus pour ce frère ?')">
+                    <input type="hidden" name="date_source" value="today">
+                    <button type="submit" class="text-xs text-gray-400 hover:text-green-600 px-1 py-1" title="Émettre quitus">📜</button>
+                  </form>
+                  {% endif %}
                 {% endif %}
               </div>
+
+              <!-- Form émettre quitus : choix de la date -->
+              {% if contrib and contrib.status.value in ['PAID','EXEMPT'] and not contrib.quitus and fpd %}
+              <div x-show="openQuitus" x-cloak
+                   class="mt-2 p-3 border border-green-200 rounded-lg bg-green-50 text-xs space-y-2">
+                <p class="text-green-700 font-medium mb-1">Émettre le quitus — date à afficher sur l'attestation :</p>
+                <form method="post" action="/finance/cotisations/{{ contrib.id }}/quitus" class="space-y-2">
+                  <label class="flex items-center gap-2">
+                    <input type="radio" name="date_source" value="today" checked>
+                    Date d'émission (aujourd'hui)
+                  </label>
+                  <label class="flex items-center gap-2">
+                    <input type="radio" name="date_source" value="payment">
+                    Date du paiement intégral ({{ fpd.strftime('%d/%m/%Y') }})
+                  </label>
+                  <button type="submit" class="bg-green-700 text-white px-3 py-1.5 rounded-lg hover:bg-green-800 font-medium">Émettre</button>
+                </form>
+              </div>
+              {% endif %}
 
               <!-- Form affecter tranche (dropdown inline) -->
               <div x-show="openAssign" x-cloak

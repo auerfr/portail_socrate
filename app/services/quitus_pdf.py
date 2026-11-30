@@ -22,10 +22,6 @@ def _is_sister(member: Member | None) -> bool:
     return bool(member) and (member.civility or "").strip().upper() == "S"
 
 
-def _civility_title(member: Member) -> str:
-    return "Sœur" if _is_sister(member) else "Frère"
-
-
 def _civility_abbrev(member: Member | None) -> str:
     return "S∴" if _is_sister(member) else "F∴"
 
@@ -37,6 +33,18 @@ def _issuer_office(issuer: Member | None) -> tuple[str, str]:
     if _is_sister(issuer):
         return "La", female
     return "Le", male
+
+
+def _gendered_article(member: Member | None) -> str:
+    """Article genré en écriture maçonnique : 'Le' (F∴) / 'La' (S∴)."""
+    return "La" if _is_sister(member) else "Le"
+
+
+def _member_noun(member: Member) -> str:
+    """'frère' / 'sœur', en minuscule — pour la phrase courante ('certifie que
+    le frère Untel…'), à distinguer de l'écriture maçonnique F∴/S∴ réservée à
+    l'identification du signataire (cf. _civility_abbrev)."""
+    return "sœur" if _is_sister(member) else "frère"
 
 
 def build_quitus_pdf(
@@ -105,9 +113,10 @@ def build_quitus_pdf(
     # ── Titre ──
     story.append(Paragraph("QUITUS DE COTISATION", title))
 
-    civ = _civility_title(member)
     grade_label = _GRADE_LABELS.get(member.masonic_grade.value, member.masonic_grade.value)
-    issuer_article, issuer_office = _issuer_office(issuer)
+    member_article = _gendered_article(member)
+    member_noun = _member_noun(member)
+    issuer_article = _gendered_article(issuer)
     issuer_abbrev = _civility_abbrev(issuer)
     issuer_name = issuer.full_name if issuer else ""
     # Année civile (FiscalYear) : label est déjà l'année pleine (ex. "2026"),
@@ -116,20 +125,10 @@ def build_quitus_pdf(
     year_range = year.label
 
     story.append(Paragraph(
-        f"{issuer_article} {issuer_office}, {issuer_abbrev} {issuer_name}, "
-        f"de la Respectable Loge « {lodge_name} »{loge_num}, à l'Orient de {orient}, certifie que :",
-        body,
-    ))
-
-    name_style = ParagraphStyle("Name", parent=body, alignment=TA_CENTER, fontSize=14,
-                                 fontName="Helvetica-Bold", textColor=TEAL, spaceBefore=4, spaceAfter=4)
-    story.append(Paragraph(f"{civ} {member.full_name}", name_style))
-    story.append(Paragraph(f"({grade_label})", ParagraphStyle(
-        "GradeSub", parent=body, alignment=TA_CENTER, fontSize=10, textColor=GRAY, spaceAfter=18,
-    )))
-
-    story.append(Paragraph(
-        f"est à jour de ses cotisations au titre de l'année civile <b>{year_range}</b>.",
+        f"{issuer_article} {issuer_abbrev} {issuer_name}, de la Respectable Loge « {lodge_name} »{loge_num}, "
+        f"à l'Orient de {orient}, certifie que {member_article.lower()} {member_noun} "
+        f"<b>{member.full_name}</b> ({grade_label}) est à jour de ses cotisations "
+        f"au titre de l'année civile <b>{year_range}</b>.",
         body,
     ))
 
@@ -144,8 +143,9 @@ def build_quitus_pdf(
             f"Valable jusqu'au {quitus.valid_until.strftime('%d/%m/%Y')}.", small,
         ))
 
+    sign_article, sign_office = _issuer_office(issuer)
     story.append(Spacer(1, 1.2 * cm))
-    story.append(Paragraph(f"{issuer_article} {issuer_office}", sign_label))
+    story.append(Paragraph(f"{sign_article} {sign_office}", sign_label))
     story.append(Paragraph(f"{issuer_abbrev} {issuer_name}", sign_name))
 
     story.append(Spacer(1, 1.5 * cm))

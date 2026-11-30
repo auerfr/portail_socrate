@@ -100,6 +100,22 @@ CAPITATION_NATIONALE_CATEGORY_NAME = "Capitation nationale (GODF)"
 CAPITATION_REGIONALE_CATEGORY_NAME = "Capitation régionale (CAALA)"
 
 
+def _full_payment_date(contrib: MemberContribution) -> Optional[date]:
+    """Date à laquelle les paiements cumulés (dans l'ordre chronologique) ont
+    atteint le montant dû — None si jamais atteint (ex: EXEMPT sans paiement,
+    ou cotisation encore partiellement payée). Sert à proposer cette date,
+    en plus de la date du jour, quand on émet un quitus."""
+    total = float(contrib.total_amount)
+    if total <= 0 or not contrib.payments:
+        return None
+    cumulative = 0.0
+    for p in sorted(contrib.payments, key=lambda p: p.payment_date):
+        cumulative += float(p.amount)
+        if cumulative >= total - 0.005:
+            return p.payment_date
+    return None
+
+
 def _capitation_bucket(category_name: Optional[str]) -> Optional[str]:
     """Classe une catégorie de Mouvement en 'nationale' (GODF), 'regionale'
     (CAALA) ou 'autre' (capitation non classifiée) — ou None si la catégorie
@@ -1490,6 +1506,7 @@ async def cotisations_view(
         "tier_labels": TIER_LABELS,
         "tier_coefficients": TIER_COEFFICIENTS,
         "ContributionStatus": ContributionStatus,
+        "full_payment_date": _full_payment_date,
         "status_filter": status_filter,
         "method_labels": METHOD_LABELS,
         "PaymentMethod": PaymentMethod,
@@ -2007,11 +2024,18 @@ async def issue_quitus(
     db: Annotated[AsyncSession, Depends(get_db)],
     valid_until: Annotated[Optional[str], Form()] = None,
     notes: Annotated[str, Form()] = "",
+    date_source: Annotated[str, Form()] = "today",
 ):
-    """Émet un quitus pour une cotisation soldée ou exemptée."""
+    """Émet un quitus pour une cotisation soldée ou exemptée.
+
+    date_source choisit la date affichée comme date d'émission sur le PDF :
+    "today" (date du jour, par défaut) ou "payment" (date à laquelle les
+    paiements cumulés ont soldé la cotisation — cf. _full_payment_date)."""
     _, member = ctx
-    contrib = await db.get(MemberContribution, contribution_id,
-                           options=[selectinload(MemberContribution.quitus)])
+    contrib = await db.get(
+        MemberContribution, contribution_id,
+        options=[selectinload(MemberContribution.quitus), selectinload(MemberContribution.payments)],
+    )
     if not contrib:
         raise HTTPException(404)
     if contrib.status not in (ContributionStatus.PAID, ContributionStatus.EXEMPT):
@@ -2019,12 +2043,18 @@ async def issue_quitus(
 
     # Éviter le doublon
     if not contrib.quitus:
+        issued_at = datetime.now()
+        if date_source == "payment":
+            fpd = _full_payment_date(contrib)
+            if fpd:
+                issued_at = datetime.combine(fpd, datetime.now().time())
         db.add(Quitus(
             member_id=contrib.member_id,
             fiscal_year_id=contrib.fiscal_year_id,
             masonic_year_id=await _legacy_masonic_year_id(db),
             contribution_id=contribution_id,
             issued_by_id=member.id,
+            issued_at=issued_at,
             valid_until=date.fromisoformat(valid_until) if valid_until else None,
             notes=notes.strip() or None,
         ))
@@ -2066,7 +2096,22 @@ async def download_quitus_pdf(
     # Année civile (FiscalYear) : masonic_year_id n'est qu'un champ hérité, non
     # fiable depuis la bascule de la comptabilité vers l'année civile.
     year = await db.get(FiscalYear, contrib.fiscal_year_id)
-    issuer = await db.get(Member, contrib.quitus.issued_by_id)
+    issuer = await db.get(Member, contrib.quitus.issued_by_id) if contrib.quitus.issued_by_id else None
+    if not issuer or not (issuer.first_name or issuer.last_name):
+        # Repli : le titulaire actuel de la fonction Trésorier (ou VM) — le
+        # quitus certifie une fonction, pas forcément le compte qui a cliqué
+        # (ex. un compte technique sans fiche membre complète). Sans ce repli,
+        # le signataire s'affichait sans nom et dans le genre masculin par
+        # défaut, quel que soit le genre réel du trésorier.
+        from app.models.identity import LodgeFunction as _LodgeFunction
+        for _fn in (_LodgeFunction.TRESORIER, _LodgeFunction.VM):
+            r_office = await db.execute(
+                select(Member).where(Member.lodge_function == _fn, Member.status == MemberStatus.ACTIVE).limit(1)
+            )
+            found = r_office.scalar_one_or_none()
+            if found:
+                issuer = found
+                break
     lodge_r = await db.execute(select(LodgeSettings).limit(1))
     lodge = lodge_r.scalar_one_or_none()
 
