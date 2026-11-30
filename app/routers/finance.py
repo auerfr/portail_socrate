@@ -84,7 +84,7 @@ async def _get_or_create_config(db: AsyncSession, year_id: int) -> ContributionC
     r = await db.execute(
         select(ContributionConfig)
         .where(ContributionConfig.masonic_year_id == year_id)
-        .order_by(ContributionConfig.id)
+        .order_by(ContributionConfig.updated_at.desc(), ContributionConfig.id.desc())
     )
     cfg = r.scalars().first()
     if not cfg:
@@ -1854,7 +1854,7 @@ async def _compute_bilan(
     cfg_r = await db.execute(
         select(ContributionConfig)
         .where(ContributionConfig.masonic_year_id == selected_year.id)
-        .order_by(ContributionConfig.id)
+        .order_by(ContributionConfig.updated_at.desc(), ContributionConfig.id.desc())
     )
     contrib_cfg = cfg_r.scalars().first()
 
