@@ -1329,6 +1329,40 @@ async def issue_quitus(
     )
 
 
+@router.get("/cotisations/{contribution_id}/quitus/pdf")
+async def download_quitus_pdf(
+    contribution_id: int,
+    ctx: Annotated[object, Depends(require_auth)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Télécharge l'attestation PDF du quitus (le membre concerné, le VM/Trésorier ou l'admin)."""
+    user, current_member = ctx
+    contrib = await db.get(MemberContribution, contribution_id,
+                           options=[selectinload(MemberContribution.quitus)])
+    if not contrib or not contrib.quitus:
+        raise HTTPException(404, "Quitus non émis pour cette cotisation")
+
+    if not (user.is_admin or can_manage_finance(current_member) or current_member.id == contrib.member_id):
+        raise HTTPException(403, "Accès réservé au membre concerné, au VM, au Trésorier ou à l'administrateur")
+
+    from app.models.lodge import LodgeSettings
+    from app.services.quitus_pdf import build_quitus_pdf
+
+    target = await db.get(Member, contrib.member_id)
+    year = await db.get(MasonicYear, contrib.masonic_year_id)
+    issuer = await db.get(Member, contrib.quitus.issued_by_id)
+    lodge_r = await db.execute(select(LodgeSettings).limit(1))
+    lodge = lodge_r.scalar_one_or_none()
+
+    pdf_bytes = build_quitus_pdf(target, contrib, year, contrib.quitus, lodge, issuer)
+    filename = f"quitus_{target.last_name}_{year.label}.pdf".replace(" ", "_")
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SÉLECTION DE TRANCHE PAR LE MEMBRE
 # ══════════════════════════════════════════════════════════════════════════════

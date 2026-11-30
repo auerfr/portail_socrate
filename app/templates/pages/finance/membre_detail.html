@@ -63,7 +63,7 @@
         <span class="text-xs px-2 py-0.5 rounded-full bg-amber-100 text-amber-700">En attente</span>
         {% endif %}
         {% if contrib.quitus %}
-        <span class="text-xs text-green-600">📜 Quitus</span>
+        <a href="/finance/cotisations/{{ contrib.id }}/quitus/pdf" target="_blank" class="text-xs text-green-600 hover:underline" title="Télécharger l'attestation PDF">📜 Quitus</a>
         {% endif %}
       </div>
       <!-- Supprimer cotisation -->

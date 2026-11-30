@@ -257,9 +257,11 @@
         <!-- Quitus -->
         {% if member_contrib.quitus %}
         <div class="ml-auto">
-          <span class="inline-flex items-center gap-1 text-xs text-green-700 bg-green-50 border border-green-200 rounded-lg px-2.5 py-1">
+          <a href="/finance/cotisations/{{ member_contrib.id }}/quitus/pdf" target="_blank"
+             class="inline-flex items-center gap-1 text-xs text-green-700 bg-green-50 border border-green-200 rounded-lg px-2.5 py-1 hover:bg-green-100"
+             title="Télécharger l'attestation PDF">
             📜 Quitus émis le {{ member_contrib.quitus.issued_at.strftime('%d/%m/%Y') }}
-          </span>
+          </a>
         </div>
         {% endif %}
       </div>
