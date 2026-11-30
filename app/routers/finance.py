@@ -125,10 +125,17 @@ def _capitation_bucket(category_name: Optional[str]) -> Optional[str]:
 
 
 async def _get_or_create_config(db: AsyncSession, year_id: int) -> ContributionConfig:
+    # fiscal_year_id est contraint UNIQUE en base depuis la bascule FiscalYear
+    # (Chantier A) — un doublon ne devrait plus pouvoir se créer, mais on reste
+    # défensif (ordre explicite plutôt que de dépendre de l'ordre naturel) au
+    # cas où une ligne héritée de l'ancien système (masonic_year_id) l'aurait
+    # échappé.
     r = await db.execute(
-        select(ContributionConfig).where(ContributionConfig.fiscal_year_id == year_id)
+        select(ContributionConfig)
+        .where(ContributionConfig.fiscal_year_id == year_id)
+        .order_by(ContributionConfig.updated_at.desc(), ContributionConfig.id.desc())
     )
-    cfg = r.scalar_one_or_none()
+    cfg = r.scalars().first()
     if not cfg:
         cfg = ContributionConfig(
             fiscal_year_id=year_id,
@@ -2036,6 +2043,42 @@ async def issue_quitus(
     )
 
 
+@router.get("/cotisations/{contribution_id}/quitus/pdf")
+async def download_quitus_pdf(
+    contribution_id: int,
+    ctx: Annotated[object, Depends(require_auth)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Télécharge l'attestation PDF du quitus (le membre concerné, le VM/Trésorier ou l'admin)."""
+    user, current_member = ctx
+    contrib = await db.get(MemberContribution, contribution_id,
+                           options=[selectinload(MemberContribution.quitus)])
+    if not contrib or not contrib.quitus:
+        raise HTTPException(404, "Quitus non émis pour cette cotisation")
+
+    if not (user.is_admin or can_manage_finance(current_member) or current_member.id == contrib.member_id):
+        raise HTTPException(403, "Accès réservé au membre concerné, au VM, au Trésorier ou à l'administrateur")
+
+    from app.models.lodge import LodgeSettings
+    from app.services.quitus_pdf import build_quitus_pdf
+
+    target = await db.get(Member, contrib.member_id)
+    # Année civile (FiscalYear) : masonic_year_id n'est qu'un champ hérité, non
+    # fiable depuis la bascule de la comptabilité vers l'année civile.
+    year = await db.get(FiscalYear, contrib.fiscal_year_id)
+    issuer = await db.get(Member, contrib.quitus.issued_by_id)
+    lodge_r = await db.execute(select(LodgeSettings).limit(1))
+    lodge = lodge_r.scalar_one_or_none()
+
+    pdf_bytes = build_quitus_pdf(target, contrib, year, contrib.quitus, lodge, issuer)
+    filename = f"quitus_{target.last_name}_{year.label}.pdf".replace(" ", "_")
+    return StreamingResponse(
+        io.BytesIO(pdf_bytes),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 # SÉLECTION DE TRANCHE PAR LE MEMBRE
 # ══════════════════════════════════════════════════════════════════════════════
@@ -2869,9 +2912,11 @@ async def _compute_bilan(
 
     # Config capitation (taux unitaires)
     cfg_r = await db.execute(
-        select(ContributionConfig).where(ContributionConfig.fiscal_year_id == selected_year.id)
+        select(ContributionConfig)
+        .where(ContributionConfig.fiscal_year_id == selected_year.id)
+        .order_by(ContributionConfig.updated_at.desc(), ContributionConfig.id.desc())
     )
-    contrib_cfg = cfg_r.scalar_one_or_none()
+    contrib_cfg = cfg_r.scalars().first()
 
     # Cotisations nettes (part associative seule, sans capitation)
     total_cotisations_nettes = total_cotisations - total_capitation_encaissee

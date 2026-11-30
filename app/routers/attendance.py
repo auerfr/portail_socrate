@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import require_auth, can_manage_attendance, meeting_visibility_clause
 from app.models.identity import (
-    Member, MemberStatus, LodgeFunction, member_active_now_condition,
+    Member, LodgeFunction, member_active_now_condition,
 )
 from app.models.lodge import MasonicYear, LodgeSettings
 from app.models.meetings import (
@@ -1074,7 +1074,7 @@ async def attendance_export_excel(
     ws.row_dimensions[1].height = 26
 
     ws.merge_cells(f"A2:{last_col}2")
-    ws["A2"] = f"{len(past_meetings)} tenue(s) · {len(active_members)} membre(s) actif(s) · Exporté le {date.today().strftime('%d/%m/%Y')}"
+    ws["A2"] = f"{len(past_meetings)} tenue(s) · {len(active_members)} membre(s) · Exporté le {date.today().strftime('%d/%m/%Y')}"
     ws["A2"].font  = Font(italic=True, size=9, color="9CA3AF")
     ws["A2"].alignment = Alignment(horizontal="center")
 
