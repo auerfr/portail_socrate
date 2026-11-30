@@ -9,19 +9,32 @@ from app.models.identity import Member
 from app.models.lodge import LodgeSettings, MasonicYear
 
 _GRADE_LABELS = {"APPRENTI": "Apprenti", "COMPAGNON": "Compagnon", "MAITRE": "Maître"}
-_FUNCTION_LABELS = {
-    "VM": "Vénérable Maître",
-    "TRESORIER": "Trésorier",
+_OFFICE_LABELS = {
+    # fonction -> (libellé masculin, libellé féminin)
+    "VM":        ("Vénérable Maître", "Vénérable Maître"),
+    "TRESORIER": ("Trésorier", "Trésorière"),
 }
 
 
+def _is_sister(member: Member | None) -> bool:
+    return bool(member) and (member.civility or "").strip().lower() in ("mme", "madame", "mlle")
+
+
 def _civility_title(member: Member) -> str:
-    return "Sœur" if (member.civility or "").strip().lower() in ("mme", "madame", "mlle") else "Frère"
+    return "Sœur" if _is_sister(member) else "Frère"
 
 
-def _issuer_title(issuer: Member | None) -> str:
+def _civility_abbrev(member: Member | None) -> str:
+    return "S∴" if _is_sister(member) else "F∴"
+
+
+def _issuer_office(issuer: Member | None) -> tuple[str, str]:
+    """Retourne (article genré, libellé de fonction genré), ex: ('La', 'Trésorière')."""
     fn = issuer.lodge_function.value if issuer and issuer.lodge_function else None
-    return _FUNCTION_LABELS.get(fn, "Trésorier")
+    male, female = _OFFICE_LABELS.get(fn, _OFFICE_LABELS["TRESORIER"])
+    if _is_sister(issuer):
+        return "La", female
+    return "Le", male
 
 
 def build_quitus_pdf(
@@ -38,7 +51,7 @@ def build_quitus_pdf(
     from reportlab.lib import colors
     from reportlab.lib.enums import TA_CENTER, TA_LEFT
     from reportlab.platypus import (
-        SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, Image, HRFlowable,
+        SimpleDocTemplate, Paragraph, Spacer, Image, HRFlowable,
     )
 
     TEAL = colors.HexColor("#1a5252")
@@ -57,12 +70,10 @@ def build_quitus_pdf(
         topMargin=2.5 * cm, bottomMargin=2.5 * cm,
     )
     styles = getSampleStyleSheet()
-    h1 = ParagraphStyle("H1", parent=styles["Heading1"], textColor=colors.white, fontSize=15,
-                         alignment=TA_CENTER, leading=18)
-    sub = ParagraphStyle("Sub", parent=styles["Normal"], textColor=colors.white, fontSize=9.5,
+    sub = ParagraphStyle("Sub", parent=styles["Normal"], textColor=GRAY, fontSize=9.5,
                           alignment=TA_CENTER, leading=13)
     title = ParagraphStyle("Title", parent=styles["Heading1"], textColor=TEAL, fontSize=20,
-                            alignment=TA_CENTER, spaceBefore=22, spaceAfter=22, leading=24)
+                            alignment=TA_CENTER, spaceBefore=18, spaceAfter=22, leading=24)
     body = ParagraphStyle("Body", parent=styles["Normal"], fontSize=12, leading=19,
                            alignment=TA_LEFT, textColor=GRAY, spaceAfter=14)
     small = ParagraphStyle("Small", parent=styles["Normal"], fontSize=9, textColor=colors.HexColor("#6b7280"),
@@ -74,45 +85,35 @@ def build_quitus_pdf(
 
     story = []
 
-    # ── En-tête (bandeau + sceau) ──
-    header_text = [
-        Paragraph(lodge_name, h1),
-        Paragraph(f"Au nom et sous les auspices du {obedience}<br/>Or∴ de {orient}{loge_num}", sub),
-    ]
-    if rite:
-        header_text.append(Paragraph(f"— ϕ — {rite} — ϕ —", sub))
-
+    # ── En-tête : le sceau seul ──
     seal_path = os.path.join("app", "static", "img", "sceau-socrate-transparent.png")
-    seal_img = Image(seal_path, width=1.8 * cm, height=1.8 * cm) if os.path.exists(seal_path) else None
+    if os.path.exists(seal_path):
+        seal_img = Image(seal_path, width=2.4 * cm, height=2.4 * cm)
+        seal_img.hAlign = "CENTER"
+        story.append(seal_img)
+        story.append(Spacer(1, 0.3 * cm))
 
-    if seal_img:
-        header_table = Table([[seal_img, header_text]], colWidths=[2.6 * cm, doc.width - 2.6 * cm])
-    else:
-        header_table = Table([[header_text]], colWidths=[doc.width])
-    header_table.setStyle(TableStyle([
-        ("BACKGROUND", (0, 0), (-1, -1), TEAL),
-        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("TOPPADDING", (0, 0), (-1, -1), 16),
-        ("BOTTOMPADDING", (0, 0), (-1, -1), 16),
-        ("LEFTPADDING", (0, 0), (-1, -1), 18),
-        ("RIGHTPADDING", (0, 0), (-1, -1), 18),
-        ("ROUNDEDCORNERS", [6, 6, 6, 6]),
-    ]))
-    story.append(header_table)
+    story.append(Paragraph(lodge_name, ParagraphStyle(
+        "LodgeName", parent=sub, fontSize=11, textColor=TEAL, fontName="Helvetica-Bold",
+    )))
+    story.append(Paragraph(f"Au nom et sous les auspices du {obedience} — Or∴ de {orient}{loge_num}", sub))
+    if rite:
+        story.append(Paragraph(f"— ϕ — {rite} — ϕ —", sub))
 
-    # ── Logo en filigrane / titre ──
+    # ── Titre ──
     story.append(Paragraph("QUITUS DE COTISATION", title))
 
     civ = _civility_title(member)
     grade_label = _GRADE_LABELS.get(member.masonic_grade.value, member.masonic_grade.value)
-    issuer_title = _issuer_title(issuer)
+    issuer_article, issuer_office = _issuer_office(issuer)
+    issuer_abbrev = _civility_abbrev(issuer)
     issuer_name = issuer.full_name if issuer else ""
     year_start = year.start_date.year
     year_end = year.end_date.year
 
     story.append(Paragraph(
-        f"Le {issuer_title} de la Respectable Loge « {lodge_name} »{loge_num}, "
-        f"à l'Orient de {orient}, certifie que :",
+        f"{issuer_article} {issuer_office}, {issuer_abbrev} {issuer_name}, "
+        f"de la Respectable Loge « {lodge_name} »{loge_num}, à l'Orient de {orient}, certifie que :",
         body,
     ))
 
@@ -141,8 +142,8 @@ def build_quitus_pdf(
         ))
 
     story.append(Spacer(1, 1.2 * cm))
-    story.append(Paragraph(f"Le {issuer_title}", sign_label))
-    story.append(Paragraph(issuer_name, sign_name))
+    story.append(Paragraph(f"{issuer_article} {issuer_office}", sign_label))
+    story.append(Paragraph(f"{issuer_abbrev} {issuer_name}", sign_name))
 
     story.append(Spacer(1, 1.5 * cm))
     story.append(HRFlowable(width="100%", thickness=0.4, color=colors.HexColor("#e5e7eb")))
