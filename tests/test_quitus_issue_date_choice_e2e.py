@@ -95,3 +95,48 @@ async def test_cotisations_page_offers_payment_date_choice(admin_client: AsyncCl
     text = resp.text
     assert "Date du paiement intégral (20/03/2026)" in text
     assert 'name="date_source" value="payment"' in text
+
+@pytest.mark.asyncio
+async def test_small_shortfall_still_offers_payment_date_choice(admin_client: AsyncClient, db: AsyncSession):
+    """Régression : un frère payé à 17 centimes près (statut mis à PAID par
+    le trésorier malgré l'écart) doit quand même voir la date de paiement
+    proposée — pas seulement quand la somme tombe exactement juste."""
+    suffix = uuid.uuid4().hex[:8]
+    fy = FiscalYear(label=f"test-shortfall-{suffix}", start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), is_current=True)
+    db.add(fy)
+    await db.flush()
+    cfg = ContributionConfig(fiscal_year_id=fy.id, reference_amount=200, national_capitation_rate=0, regional_capitation_rate=0)
+    db.add(cfg)
+    await db.flush()
+    tier = ContributionTier(config_id=cfg.id, tier_number=3, label="Pleine", coefficient=1, amount=200)
+    db.add(tier)
+    await db.flush()
+    member = Member(
+        first_name="Tristan", last_name=f"Dangoumau{suffix}", email=f"td.{suffix}@test.fr",
+        status=MemberStatus.ACTIVE, masonic_grade=MasonicGrade.MAITRE,
+        lodge_function=LodgeFunction.FRERE, membership_type=MembershipType.APPARTENANCE, civility="F",
+    )
+    db.add(member)
+    await db.flush()
+    contrib = MemberContribution(
+        member_id=member.id, fiscal_year_id=fy.id, tier_id=tier.id,
+        base_amount=200, capitation_amount=0, total_amount=200,
+        status=ContributionStatus.PAID,  # le trésorier tolère les 17 centimes manquants
+    )
+    db.add(contrib)
+    await db.flush()
+    db.add(Payment(member_contribution_id=contrib.id, amount=199.83,
+                    payment_date=date(2026, 4, 2), method=PaymentMethod.TRANSFER))
+    await db.commit()
+
+    resp = await admin_client.get(f"/finance/cotisations?year_id={fy.id}")
+    assert resp.status_code == 200, resp.text
+    assert "Date du paiement intégral (02/04/2026)" in resp.text
+
+    resp = await admin_client.post(
+        f"/finance/cotisations/{contrib.id}/quitus",
+        data={"date_source": "payment"}, follow_redirects=False,
+    )
+    assert resp.status_code == 303, resp.text
+    q = (await db.execute(select(Quitus).where(Quitus.contribution_id == contrib.id))).scalar_one()
+    assert q.issued_at.date() == date(2026, 4, 2)

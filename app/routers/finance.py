@@ -101,19 +101,15 @@ CAPITATION_REGIONALE_CATEGORY_NAME = "Capitation régionale (CAALA)"
 
 
 def _full_payment_date(contrib: MemberContribution) -> Optional[date]:
-    """Date à laquelle les paiements cumulés (dans l'ordre chronologique) ont
-    atteint le montant dû — None si jamais atteint (ex: EXEMPT sans paiement,
-    ou cotisation encore partiellement payée). Sert à proposer cette date,
-    en plus de la date du jour, quand on émet un quitus."""
-    total = float(contrib.total_amount)
-    if total <= 0 or not contrib.payments:
+    """Date du dernier paiement enregistré — proposée en plus de la date du
+    jour quand on émet un quitus. Le statut PAID fait déjà foi (c'est le
+    trésorier qui l'a constaté) : ne PAS recalculer un seuil cumulé/montant
+    dû à quelques centimes près, qui bloquerait sur un simple écart
+    d'arrondi bancaire toléré par le trésorier (ex: 17 centimes). None si
+    aucun paiement (ex: EXEMPT)."""
+    if not contrib.payments:
         return None
-    cumulative = 0.0
-    for p in sorted(contrib.payments, key=lambda p: p.payment_date):
-        cumulative += float(p.amount)
-        if cumulative >= total - 0.005:
-            return p.payment_date
-    return None
+    return max(p.payment_date for p in contrib.payments)
 
 
 def _capitation_bucket(category_name: Optional[str]) -> Optional[str]:
