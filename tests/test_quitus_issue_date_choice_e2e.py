@@ -140,3 +140,57 @@ async def test_small_shortfall_still_offers_payment_date_choice(admin_client: As
     assert resp.status_code == 303, resp.text
     q = (await db.execute(select(Quitus).where(Quitus.contribution_id == contrib.id))).scalar_one()
     assert q.issued_at.date() == date(2026, 4, 2)
+
+@pytest.mark.asyncio
+async def test_reissuing_quitus_edits_the_date_instead_of_no_op(admin_client: AsyncClient, db: AsyncSession):
+    """Un quitus déjà émis (ex: à la date de paiement) doit pouvoir être
+    re-daté (ex: à la date du jour) sans qu'un second clic "Émettre" soit
+    silencieusement ignoré — régression signalée par l'utilisateur : la
+    première date restait figée quel que soit le choix refait ensuite."""
+    contrib = await _seed_contribution(db, total=200)
+
+    resp = await admin_client.post(
+        f"/finance/cotisations/{contrib.id}/quitus",
+        data={"date_source": "payment"}, follow_redirects=False,
+    )
+    assert resp.status_code == 303
+    q = (await db.execute(select(Quitus).where(Quitus.contribution_id == contrib.id))).scalar_one()
+    assert q.issued_at.date() == date(2026, 3, 20)
+    first_quitus_id = q.id
+
+    # Re-émettre avec l'autre choix : doit modifier la MÊME ligne, pas
+    # silencieusement ne rien faire ni en créer une deuxième (unique sur
+    # contribution_id).
+    resp = await admin_client.post(
+        f"/finance/cotisations/{contrib.id}/quitus",
+        data={"date_source": "today"}, follow_redirects=False,
+    )
+    assert resp.status_code == 303
+
+    # L'objet Quitus chargé plus haut dans CE test reste dans l'identity map
+    # de la session `db` — sans populate_existing, la requête ci-dessous
+    # renverrait la copie mise en cache (valeurs d'avant la 2e requête HTTP)
+    # plutôt que l'état réellement committé par la route.
+    rows = (await db.execute(
+        select(Quitus).where(Quitus.contribution_id == contrib.id).execution_options(populate_existing=True)
+    )).scalars().all()
+    assert len(rows) == 1
+    assert rows[0].id == first_quitus_id
+    assert rows[0].issued_at.date() == datetime.now().date()
+
+@pytest.mark.asyncio
+async def test_cotisations_page_offers_edit_date_once_quitus_issued(admin_client: AsyncClient, db: AsyncSession):
+    """Une fois le quitus émis, la page doit permettre de revenir modifier
+    sa date (pas seulement au moment de la toute première émission)."""
+    contrib = await _seed_contribution(db, total=200)
+    resp = await admin_client.post(
+        f"/finance/cotisations/{contrib.id}/quitus",
+        data={"date_source": "payment"}, follow_redirects=False,
+    )
+    assert resp.status_code == 303
+
+    resp = await admin_client.get(f"/finance/cotisations?year_id={contrib.fiscal_year_id}")
+    assert resp.status_code == 200, resp.text
+    text = resp.text
+    assert "Modifier la date du quitus" in text
+    assert "déjà émis le 20/03/2026" in text

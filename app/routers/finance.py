@@ -2022,11 +2022,15 @@ async def issue_quitus(
     notes: Annotated[str, Form()] = "",
     date_source: Annotated[str, Form()] = "today",
 ):
-    """Émet un quitus pour une cotisation soldée ou exemptée.
+    """Émet un quitus pour une cotisation soldée ou exemptée — ou, si un
+    quitus existe déjà, corrige sa date affichée (ex: émis d'abord à la date
+    de paiement, le trésorier veut ensuite la basculer à la date du jour, ou
+    inversement) : seule la date change, jamais le signataire ni les notes
+    d'origine.
 
     date_source choisit la date affichée comme date d'émission sur le PDF :
-    "today" (date du jour, par défaut) ou "payment" (date à laquelle les
-    paiements cumulés ont soldé la cotisation — cf. _full_payment_date)."""
+    "today" (date du jour, par défaut) ou "payment" (date du dernier
+    paiement enregistré — cf. _full_payment_date)."""
     _, member = ctx
     contrib = await db.get(
         MemberContribution, contribution_id,
@@ -2037,13 +2041,27 @@ async def issue_quitus(
     if contrib.status not in (ContributionStatus.PAID, ContributionStatus.EXEMPT):
         raise HTTPException(400, "Quitus réservé aux cotisations soldées ou exemptées")
 
-    # Éviter le doublon
-    if not contrib.quitus:
-        issued_at = datetime.now()
-        if date_source == "payment":
-            fpd = _full_payment_date(contrib)
-            if fpd:
-                issued_at = datetime.combine(fpd, datetime.now().time())
+    issued_at = datetime.now()
+    if date_source == "payment":
+        fpd = _full_payment_date(contrib)
+        if fpd:
+            issued_at = datetime.combine(fpd, datetime.now().time())
+
+    target_member = await db.get(Member, contrib.member_id)
+    member_label = f"{target_member.last_name} {target_member.first_name}" if target_member else f"Membre #{contrib.member_id}"
+
+    if contrib.quitus:
+        old_date = contrib.quitus.issued_at
+        contrib.quitus.issued_at = issued_at
+        await log_audit(
+            db, actor_id=member.id if member else None,
+            action="FINANCE_QUITUS_DATE_EDIT",
+            target_type="member_contribution", target_id=contrib.id,
+            target_label=member_label,
+            details=f"{old_date.strftime('%d/%m/%Y') if old_date else '?'} → {issued_at.strftime('%d/%m/%Y')}",
+            request=request,
+        )
+    else:
         db.add(Quitus(
             member_id=contrib.member_id,
             fiscal_year_id=contrib.fiscal_year_id,
@@ -2054,8 +2072,6 @@ async def issue_quitus(
             valid_until=date.fromisoformat(valid_until) if valid_until else None,
             notes=notes.strip() or None,
         ))
-        target_member = await db.get(Member, contrib.member_id)
-        member_label = f"{target_member.last_name} {target_member.first_name}" if target_member else f"Membre #{contrib.member_id}"
         await log_audit(
             db, actor_id=member.id if member else None,
             action="FINANCE_QUITUS_ISSUE",
@@ -2063,7 +2079,7 @@ async def issue_quitus(
             target_label=member_label,
             request=request,
         )
-        await db.commit()
+    await db.commit()
     return RedirectResponse(
         url=f"/finance/cotisations?year_id={contrib.fiscal_year_id}", status_code=303
     )

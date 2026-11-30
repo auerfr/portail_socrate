@@ -315,12 +315,22 @@
               {% elif contrib.status.value == 'PAID' %}
               <div class="flex flex-col items-center gap-0.5">
                 <span class="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-medium">✓ Soldé</span>
-                {% if contrib.quitus %}<a href="/finance/cotisations/{{ contrib.id }}/quitus/pdf" target="_blank" class="text-xs text-green-600 hover:underline" title="Télécharger l'attestation PDF">📜 Quitus</a>{% endif %}
+                {% if contrib.quitus %}
+                <span class="flex items-center gap-1">
+                  <a href="/finance/cotisations/{{ contrib.id }}/quitus/pdf" target="_blank" class="text-xs text-green-600 hover:underline" title="Télécharger l'attestation PDF">📜 Quitus</a>
+                  {% if can_manage and fpd %}<button type="button" @click="openQuitus = !openQuitus" class="text-xs text-gray-400 hover:text-green-600" title="Modifier la date du quitus">✏️</button>{% endif %}
+                </span>
+                {% endif %}
               </div>
               {% elif contrib.status.value == 'EXEMPT' %}
               <div class="flex flex-col items-center gap-0.5">
                 <span class="text-xs px-2 py-0.5 rounded-full bg-purple-100 text-purple-700 font-medium">Exempté</span>
-                {% if contrib.quitus %}<a href="/finance/cotisations/{{ contrib.id }}/quitus/pdf" target="_blank" class="text-xs text-purple-600 hover:underline" title="Télécharger l'attestation PDF">📜 Quitus</a>{% endif %}
+                {% if contrib.quitus %}
+                <span class="flex items-center gap-1">
+                  <a href="/finance/cotisations/{{ contrib.id }}/quitus/pdf" target="_blank" class="text-xs text-purple-600 hover:underline" title="Télécharger l'attestation PDF">📜 Quitus</a>
+                  {% if can_manage and fpd %}<button type="button" @click="openQuitus = !openQuitus" class="text-xs text-gray-400 hover:text-green-600" title="Modifier la date du quitus">✏️</button>{% endif %}
+                </span>
+                {% endif %}
               </div>
               {% elif contrib.status.value == 'PARTIAL' %}
               <span class="text-xs px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 font-medium">Partiel</span>
@@ -385,21 +395,26 @@
                 {% endif %}
               </div>
 
-              <!-- Form émettre quitus : choix de la date -->
-              {% if contrib and contrib.status.value in ['PAID','EXEMPT'] and not contrib.quitus and fpd %}
+              <!-- Form émettre / modifier la date du quitus -->
+              {% if contrib and contrib.status.value in ['PAID','EXEMPT'] and fpd %}
+              {% set editing = contrib.quitus is not none %}
+              {% set payment_is_current = editing and contrib.quitus.issued_at.date() == fpd %}
               <div x-show="openQuitus" x-cloak
                    class="mt-2 p-3 border border-green-200 rounded-lg bg-green-50 text-xs space-y-2">
-                <p class="text-green-700 font-medium mb-1">Émettre le quitus — date à afficher sur l'attestation :</p>
+                <p class="text-green-700 font-medium mb-1">
+                  {% if editing %}Modifier la date du quitus — déjà émis le {{ contrib.quitus.issued_at.strftime('%d/%m/%Y') }} :
+                  {% else %}Émettre le quitus — date à afficher sur l'attestation :{% endif %}
+                </p>
                 <form method="post" action="/finance/cotisations/{{ contrib.id }}/quitus" class="space-y-2">
                   <label class="flex items-center gap-2">
-                    <input type="radio" name="date_source" value="today" checked>
+                    <input type="radio" name="date_source" value="today" {% if not payment_is_current %}checked{% endif %}>
                     Date d'émission (aujourd'hui)
                   </label>
                   <label class="flex items-center gap-2">
-                    <input type="radio" name="date_source" value="payment">
+                    <input type="radio" name="date_source" value="payment" {% if payment_is_current %}checked{% endif %}>
                     Date du paiement intégral ({{ fpd.strftime('%d/%m/%Y') }})
                   </label>
-                  <button type="submit" class="bg-green-700 text-white px-3 py-1.5 rounded-lg hover:bg-green-800 font-medium">Émettre</button>
+                  <button type="submit" class="bg-green-700 text-white px-3 py-1.5 rounded-lg hover:bg-green-800 font-medium">{% if editing %}Enregistrer{% else %}Émettre{% endif %}</button>
                 </form>
               </div>
               {% endif %}
