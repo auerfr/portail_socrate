@@ -53,14 +53,19 @@
         {% endfor %}
       </select>
 
-      {% if is_manager %}
+      {% if is_manager or can_see_pending %}
       <select name="status_filter" class="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
         <option value="">Tous les statuts</option>
         <option value="ACTIVE" {% if status_filter == 'ACTIVE' %}selected{% endif %}>Actifs</option>
+        {% if can_see_pending %}
+        <option value="A_VENIR" {% if status_filter == 'A_VENIR' %}selected{% endif %}>À venir (non initiés)</option>
+        {% endif %}
+        {% if is_manager %}
         <option value="LEAVE" {% if status_filter == 'LEAVE' %}selected{% endif %}>En congé</option>
         <option value="RESIGNED" {% if status_filter == 'RESIGNED' %}selected{% endif %}>Démissionnaires</option>
         <option value="STRUCK" {% if status_filter == 'STRUCK' %}selected{% endif %}>Radiés</option>
         <option value="DECEASED" {% if status_filter == 'DECEASED' %}selected{% endif %}>Décédés</option>
+        {% endif %}
       </select>
       {% endif %}
 
@@ -117,6 +122,8 @@
         <div class="flex-shrink-0">
           {% if m.status == 'ACTIVE' %}
           <span class="inline-block w-2 h-2 rounded-full bg-green-400"></span>
+          {% elif m.status == 'A_VENIR' %}
+          <span class="inline-block w-2 h-2 rounded-full bg-blue-400"></span>
           {% else %}
           <span class="inline-block w-2 h-2 rounded-full bg-gray-300"></span>
           {% endif %}
@@ -156,6 +163,10 @@
             {% if m.status.value == 'ACTIVE' %}
             <span class="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-50 rounded-full px-2 py-0.5">
               <span class="w-1.5 h-1.5 rounded-full bg-green-500"></span>Actif
+            </span>
+            {% elif m.status.value == 'A_VENIR' %}
+            <span class="inline-flex items-center gap-1 text-xs font-medium text-blue-700 bg-blue-50 rounded-full px-2 py-0.5">
+              <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>À venir
             </span>
             {% elif m.status.value == 'LEAVE' %}
             <span class="inline-flex items-center gap-1 text-xs font-medium text-yellow-700 bg-yellow-50 rounded-full px-2 py-0.5">

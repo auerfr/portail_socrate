@@ -79,8 +79,10 @@ async def test_projection_card_prefilled_from_history_and_age_simulation_wired(d
     text = resp.text
 
     # Les champs de mouvements ne partent plus de 0 à l'aveugle : pré-remplis
-    # d'après la moyenne historique des années complètes.
-    assert "moyenne historique" in text
+    # d'après la moyenne historique des années complètes — ou, s'il y a des
+    # membres « à venir » déjà identifiés (ailleurs dans la suite, la table
+    # Member est partagée entre tests), d'après ce décompte réel à la place.
+    assert "Pré-rempli d'après" in text
     assert 'data-proj="in"' in text
     assert 'data-proj="out"' in text
 

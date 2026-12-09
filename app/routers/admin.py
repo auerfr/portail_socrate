@@ -1195,6 +1195,10 @@ async def admin_invitation_send(
         raise HTTPException(404)
     if not m.email:
         return RedirectResponse(url="/admin/invitations?_msg=no_email", status_code=303)
+    if m.status != MemberStatus.ACTIVE:
+        # Un membre « à venir » (pas encore initié) ou déjà parti ne doit
+        # jamais recevoir d'identifiants de connexion.
+        return RedirectResponse(url="/admin/invitations?_msg=not_active", status_code=303)
 
     settings = get_settings()
     base_url = str(request.base_url).rstrip("/")

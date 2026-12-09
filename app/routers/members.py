@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.database import get_db
 from app.dependencies import (
     get_current_user, require_auth, require_admin,
-    hash_password, can_manage_members, can_manage_finance,
+    hash_password, can_manage_members, can_manage_finance, can_see_pending_members,
 )
 from app.models.identity import (
     Member, User, MasonicGrade, MemberStatus, LodgeFunction, MembershipType,
@@ -182,6 +182,7 @@ async def _assign_office(db: AsyncSession, member_id: int, office_id: int | None
 def _status_label(s: MemberStatus) -> str:
     return {
         "ACTIVE": "Actif",
+        "A_VENIR": "À venir (non initié)",
         "LEAVE": "En congé",
         "RESIGNED": "Démissionnaire",
         "STRUCK": "Radié",
@@ -192,7 +193,8 @@ def _status_label(s: MemberStatus) -> str:
 # ── Liste des membres ─────────────────────────────────────────────────────────
 
 def _filtered_members_query(search: str = "", grade: str = "", status_filter: str = "",
-                             is_manager: bool = False, membership_type_filter: str = ""):
+                             is_manager: bool = False, membership_type_filter: str = "",
+                             can_see_pending: bool = False):
     """Construit la requête Membre filtrée, partagée par la liste, l'export CSV
     et la vue imprimable (mêmes critères : recherche/grade/statut/type d'adhésion)."""
     admin_member_ids = select(User.member_id).where(
@@ -206,9 +208,14 @@ def _filtered_members_query(search: str = "", grade: str = "", status_filter: st
     # Les membres sans rôle de gestion ne voient que les membres actifs. Un
     # départ (démission/radiation/décès) déjà enregistré mais dont la date
     # n'est pas encore atteinte compte comme encore actif — cf.
-    # member_active_now_condition().
+    # member_active_now_condition(). Le Trésorier n'est pas "is_manager" au
+    # sens de can_manage_members (LEAVE/RESIGNED/STRUCK/DECEASED lui restent
+    # masqués par défaut), mais peut voir les « à venir » (can_see_pending).
     if not is_manager and not status_filter:
-        query = query.where(member_active_now_condition())
+        if can_see_pending:
+            query = query.where(or_(member_active_now_condition(), Member.status == MemberStatus.A_VENIR.value))
+        else:
+            query = query.where(member_active_now_condition())
     if search:
         term = f"%{search}%"
         query = query.where(
@@ -223,6 +230,11 @@ def _filtered_members_query(search: str = "", grade: str = "", status_filter: st
             query = query.where(Member.status == status_filter)
     if membership_type_filter:
         query = query.where(Member.membership_type == membership_type_filter)
+    # Un membre « à venir » (pas encore initié) n'est visible que pour
+    # admin/VM/Secrétaire/Trésorier (can_see_pending) — quel que soit le
+    # filtre demandé, y compris une tentative de filtrer dessus directement.
+    if not can_see_pending:
+        query = query.where(Member.status != MemberStatus.A_VENIR.value)
     return query
 
 
@@ -239,9 +251,11 @@ async def members_list(
     user, member = ctx
 
     is_manager = can_manage_members(member) or user.is_admin
+    can_see_pending = is_manager or can_manage_finance(member)
     result = await db.execute(_filtered_members_query(
         search, grade, status_filter, is_manager=is_manager,
         membership_type_filter=membership_type_filter,
+        can_see_pending=can_see_pending,
     ))
     members = result.scalars().all()
 
@@ -264,6 +278,7 @@ async def members_list(
         "MemberStatus": MemberStatus,
         "can_manage": is_manager,
         "is_manager": is_manager,
+        "can_see_pending": can_see_pending,
     })
 
 
@@ -434,6 +449,7 @@ async def member_detail(
         "status_label": _status_label,
         "can_manage": can_manage_members(current_member) or user.is_admin,
         "can_see_finance": can_manage_finance(current_member) or user.is_admin,
+        "can_see_pending": can_see_pending_members(current_member) or user.is_admin,
         "is_own_profile": target.id == current_member.id,
         "current_year": current_year,
         "member_contrib": member_contrib,
@@ -444,6 +460,38 @@ async def member_detail(
         "total_remaining_all": total_remaining_all,
         "imap_user": __import__('app.config', fromlist=['get_settings']).get_settings().imap_user or None,
     })
+
+
+@router.post("/{member_id}/activate")
+async def member_activate_now(
+    request: Request,
+    member_id: int,
+    ctx: Annotated[tuple, Depends(require_auth)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+):
+    """Active immédiatement un membre « à venir » (pas encore initié), sans
+    attendre la bascule automatique du lendemain matin à la date
+    d'initiation — ex : initiation avancée/confirmée plus tôt que prévu."""
+    user, current_member = ctx
+    if not (can_see_pending_members(current_member) or user.is_admin):
+        raise HTTPException(status_code=403, detail="Accès refusé")
+
+    target = await db.get(Member, member_id)
+    if not target:
+        raise HTTPException(404)
+    if target.status != MemberStatus.A_VENIR:
+        return RedirectResponse(url=f"/members/{member_id}", status_code=303)
+
+    target.status = MemberStatus.ACTIVE
+    from app.services.audit import log_audit
+    await log_audit(
+        db, actor_id=current_member.id, action="MEMBER_ACTIVATE_NOW",
+        target_type="member", target_id=target.id,
+        target_label=f"{target.last_name} {target.first_name}",
+        request=request,
+    )
+    await db.commit()
+    return RedirectResponse(url=f"/members/{member_id}", status_code=303)
 
 
 # ── Formulaire création ───────────────────────────────────────────────────────

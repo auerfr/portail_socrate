@@ -24,6 +24,7 @@ class MasonicGrade(str, enum.Enum):
 
 class MemberStatus(str, enum.Enum):
     ACTIVE   = "ACTIVE"
+    A_VENIR  = "A_VENIR"  # pas encore initié — pas de compte, pas de mail, pas de présence attendue
     LEAVE    = "LEAVE"
     RESIGNED = "RESIGNED"
     STRUCK   = "STRUCK"

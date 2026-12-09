@@ -69,6 +69,18 @@
             <span class="inline-flex items-center gap-1 text-xs font-medium text-green-200 bg-green-800/40 rounded-full px-2.5 py-1">
               ● Actif
             </span>
+            {% elif target.status.value == 'A_VENIR' %}
+            <span class="inline-flex items-center gap-1 text-xs font-medium text-blue-100 bg-blue-800/40 rounded-full px-2.5 py-1">
+              ● À venir (non initié){% if target.initiation_date %} — initiation prévue le {{ target.initiation_date.strftime('%d/%m/%Y') }}{% endif %}
+            </span>
+            {% if can_see_pending %}
+            <form method="post" action="/members/{{ target.id }}/activate" class="inline"
+                  onsubmit="return confirm('Activer {{ target.first_name }} {{ target.last_name }} dès maintenant (sans attendre la date d\'initiation) ?')">
+              <button type="submit" class="inline-flex items-center gap-1 text-xs font-medium text-loge-900 bg-white/90 hover:bg-white rounded-full px-2.5 py-1 ml-1">
+                ✓ Activer maintenant
+              </button>
+            </form>
+            {% endif %}
             {% else %}
             <span class="inline-flex items-center gap-1 text-xs font-medium text-gray-300 bg-black/20 rounded-full px-2.5 py-1">
               ● {{ status_label(target.status) }}

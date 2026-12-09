@@ -77,12 +77,14 @@ async def main():
     logger.info("  → Rappels projets            : tous les jours à 08h00")
     logger.info("  → Rappels cotisations        : tous les jours à 09h00")
     logger.info("  → Mailing scheduler          : toutes les 60 secondes")
+    logger.info("  → Activation des initiés     : tous les jours à 07h05")
 
     from app.services.anniversaires import daily_anniversary_loop
     from app.services.contribution_reminders import daily_contribution_reminder_loop
     from app.services.projects_reminders import daily_task_reminder_loop
     from app.services.mailing_scheduler import mailing_scheduler_loop
     from app.services.planche_importer import planche_import_loop
+    from app.services.member_promotion import daily_member_promotion_loop
 
     await asyncio.gather(
         daily_anniversary_loop(_get_active_members, _get_lodge_name),
@@ -90,6 +92,7 @@ async def main():
         daily_task_reminder_loop(),
         mailing_scheduler_loop(),
         planche_import_loop(),
+        daily_member_promotion_loop(),
         _heartbeat(),
         return_exceptions=True,   # une tâche qui plante n'arrête pas les autres
     )

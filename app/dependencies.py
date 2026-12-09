@@ -292,6 +292,14 @@ async def require_finance_manager(
     )
 
 
+def can_see_pending_members(member: Member) -> bool:
+    """Peut voir les membres au statut « à venir » (pas encore initiés) dans
+    l'annuaire/les statistiques : VM, Secrétaire, Trésorier, ou délégations
+    ponctuelles équivalentes — mêmes rôles que can_manage_members +
+    can_manage_finance réunis."""
+    return can_manage_members(member) or can_manage_finance(member)
+
+
 def can_manage_members(member: Member) -> bool:
     """Peut créer/modifier les membres."""
     return member.lodge_function in (

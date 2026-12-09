@@ -21,7 +21,10 @@
     <div class="bg-white rounded-xl border border-gray-100 shadow-sm px-5 py-4">
       <div class="text-xs text-gray-400 uppercase tracking-wider mb-1">Membres</div>
       <div class="text-3xl font-bold text-loge-700">{{ kpi.members }}</div>
-      <div class="text-xs text-gray-500 mt-1">{{ kpi.freres }} frères · {{ kpi.soeurs }} sœurs</div>
+      <div class="text-xs text-gray-500 mt-1">
+        {{ kpi.freres }} frères · {{ kpi.soeurs }} sœurs
+        {%- if kpi.pending_members %} · <span class="text-blue-600">{{ kpi.pending_members }} à venir</span>{% endif %}
+      </div>
     </div>
     <div class="bg-white rounded-xl border border-gray-100 shadow-sm px-5 py-4">
       <div class="text-xs text-gray-400 uppercase tracking-wider mb-1">Tenues</div>
@@ -254,14 +257,20 @@
           {{ previous_year.members }} membres de fin {{ previous_year.label }}. Saisissez les mouvements attendus.
         </p>
         <p class="text-xs text-gray-400 mb-4">
+          {% if known_upcoming_arrivals %}
+          Pré-rempli d'après {{ known_upcoming_arrivals }} membre{{ 's' if known_upcoming_arrivals > 1 }} « à venir »
+          déjà identifié{{ 's' if known_upcoming_arrivals > 1 }} (non encore initié{{ 's' if known_upcoming_arrivals > 1 }}) —
+          ajustez si d'autres arrivées sont attendues. {{ avg_yearly_departures }} départ{{ 's' if avg_yearly_departures > 1 }} par an en moyenne.
+          {% else %}
           Pré-rempli d'après la moyenne historique :
           {{ avg_yearly_arrivals }} arrivée{{ 's' if avg_yearly_arrivals > 1 }} ·
           {{ avg_yearly_departures }} départ{{ 's' if avg_yearly_departures > 1 }} par an.
+          {% endif %}
         </p>
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
           <label class="text-xs text-gray-500">
             Arrivées prévues <span class="text-gray-400">(initiations, affiliations)</span>
-            <input type="number" min="0" max="50" value="{{ avg_yearly_arrivals }}" data-proj="in"
+            <input type="number" min="0" max="50" value="{{ projected_arrivals }}" data-proj="in"
                    class="mt-1 w-full text-sm border border-gray-200 rounded-lg px-3 py-1.5 bg-white focus:outline-none focus:ring-2 focus:ring-loge-500">
           </label>
           <label class="text-xs text-gray-500">

@@ -156,6 +156,10 @@ async def compute_lodge_statistics(db: AsyncSession) -> dict:
 
     # ── Chiffres clés d'aujourd'hui ────────────────────────────────────────
     current = [m for m in members if _is_member_on(m, today)]
+    # Membres « à venir » (pas encore initiés) : pas comptés dans l'effectif
+    # actuel (current, ci-dessus — ils ne sont pas encore membres), mais
+    # alimentent la prévision d'arrivées de la simulation de fin d'année.
+    pending_members = [m for m in members if m.status == MemberStatus.A_VENIR]
     soeurs = sum(1 for m in current if m.civility == "S")
     freres = sum(1 for m in current if m.civility == "F")
     ages = [_years_between(m.birth_date, today) for m in current if m.birth_date]
@@ -331,6 +335,12 @@ async def compute_lodge_statistics(db: AsyncSession) -> dict:
     completed_years = [y for y in per_year if not y["is_current"]]
     avg_yearly_arrivals = round(mean(y["initiations"] + y["affiliations"] for y in completed_years)) if completed_years else 0
     avg_yearly_departures = round(mean(y["departures"] for y in completed_years)) if completed_years else 0
+    # Des « à venir » déjà identifiés sont une donnée réelle, plus fiable que
+    # la moyenne historique — ils relèvent le plancher de la prévision sans
+    # jamais la faire baisser (une moyenne plus haute peut rester pertinente
+    # si d'autres arrivées, non encore identifiées, sont aussi attendues).
+    known_upcoming_arrivals = len(pending_members)
+    projected_arrivals = max(avg_yearly_arrivals, known_upcoming_arrivals)
 
     # Tendances générales (régression linéaire sur les années complètes) : direction
     # d'évolution au-delà des variations d'une année sur l'autre.
@@ -383,6 +393,7 @@ async def compute_lodge_statistics(db: AsyncSession) -> dict:
             "distinct_orients": len(orients),
             "avg_attendance": round(mean(y["attendance_pct"] for y in att_years)) if att_years else None,
             "planches": sum(sum(c.values()) for c in planches_by_year.values()),
+            "pending_members": len(pending_members),
         },
         "grades_now": [grades_now.get("APPRENTI", 0), grades_now.get("COMPAGNON", 0), grades_now.get("MAITRE", 0)],
         "membership_type_dist": {
@@ -410,6 +421,8 @@ async def compute_lodge_statistics(db: AsyncSession) -> dict:
                          if per_year and per_year[-1]["is_current"] else (per_year[-1] if per_year else None),
         "avg_yearly_arrivals": avg_yearly_arrivals,
         "avg_yearly_departures": avg_yearly_departures,
+        "known_upcoming_arrivals": known_upcoming_arrivals,
+        "projected_arrivals": projected_arrivals,
         "attendance_trend_per_year": round(attendance_trend_per_year, 1) if attendance_trend_per_year is not None else None,
         "age_trend_per_year": round(age_trend_per_year, 1) if age_trend_per_year is not None else None,
         "members_trend_per_year": round(members_trend_per_year, 1) if members_trend_per_year is not None else None,
