@@ -49,7 +49,11 @@ class Settings(BaseSettings):
     max_upload_size_mb: int = 20
 
     # Auth
-    access_token_expire_minutes: int = 60 * 8   # 8 heures
+    # 7 jours : les membres se plaignaient de devoir se reconnecter en
+    # permanence sur la PWA (l'ancienne durée de 8h expirait en pleine
+    # journée). Le cookie de session (access_token, cf. app/routers/auth.py)
+    # doit avoir le même max_age pour rester posé aussi longtemps que le jeton.
+    access_token_expire_minutes: int = 60 * 24 * 7   # 7 jours
     refresh_token_expire_days: int = 30
     algorithm: str = "HS256"
 

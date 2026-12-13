@@ -145,7 +145,7 @@ async def login_submit(
     redirect.set_cookie(
         "access_token", access_token,
         httponly=True, samesite="lax", secure=False,  # secure=False en prod
-        max_age=60 * 60 * 8,
+        max_age=60 * 60 * 24 * 7,
     )
     redirect.set_cookie(
         "refresh_token", refresh_token,
@@ -406,7 +406,7 @@ async def totp_verify(
     redirect.set_cookie(
         "access_token", new_access_token,
         httponly=True, samesite="lax", secure=False,
-        max_age=60 * 60 * 8,
+        max_age=60 * 60 * 24 * 7,
     )
     return redirect
 
@@ -649,7 +649,7 @@ async def reset_password_confirm(
         pass
 
     redirect = RedirectResponse(url="/", status_code=status.HTTP_302_FOUND)
-    redirect.set_cookie("access_token", access_token, httponly=True, samesite="lax", secure=False, max_age=60 * 60 * 8)
+    redirect.set_cookie("access_token", access_token, httponly=True, samesite="lax", secure=False, max_age=60 * 60 * 24 * 7)
     redirect.set_cookie("refresh_token", refresh_token, httponly=True, samesite="lax", secure=False, max_age=60 * 60 * 24 * 30)
     return redirect
 
