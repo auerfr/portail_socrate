@@ -1,7 +1,7 @@
 """Router Auth — Login, logout, refresh, reset password"""
 import secrets
 from datetime import datetime, timedelta
-from typing import Annotated
+from typing import Annotated, Optional
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response, status
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -49,7 +49,11 @@ async def login_submit(
     form_data: Annotated[OAuth2PasswordRequestForm, Depends()],
     db: Annotated[AsyncSession, Depends(get_db)],
     next: str = Form("/"),
+    remember: Optional[str] = Form(None),
 ):
+    # Case cochée par défaut sur le formulaire : présente dans le POST sauf
+    # si le membre l'a explicitement décochée.
+    stay_connected = remember is not None
     """Authentification web — répond avec cookie + redirect."""
     identifier = form_data.username.strip().lower()
     result = await db.execute(
@@ -109,11 +113,16 @@ async def login_submit(
         pass
     await db.commit()
 
-    token_data = {"sub": str(user.id)}
+    token_data = {"sub": str(user.id), "remember": stay_connected}
     if user.totp_enabled:
         token_data["2fa_pending"] = True
-    access_token = create_access_token(token_data)
+    token_expires_delta = timedelta(days=7) if stay_connected else timedelta(hours=8)
+    access_token = create_access_token(token_data, expires_delta=token_expires_delta)
     refresh_token = create_refresh_token({"sub": str(user.id)})
+    # Cookie sans max_age = cookie de session, effacé à la fermeture du
+    # navigateur/de l'appli — le jeton lui-même expire aussi après 8h dans
+    # ce cas, en secours si l'appli (PWA) reste ouverte sans jamais "fermer".
+    access_cookie_max_age = 60 * 60 * 24 * 7 if stay_connected else None
 
     # Enregistrement session pour la révocation
     try:
@@ -145,7 +154,7 @@ async def login_submit(
     redirect.set_cookie(
         "access_token", access_token,
         httponly=True, samesite="lax", secure=False,  # secure=False en prod
-        max_age=60 * 60 * 24 * 7,
+        max_age=access_cookie_max_age,
     )
     redirect.set_cookie(
         "refresh_token", refresh_token,
@@ -406,7 +415,10 @@ async def totp_verify(
     redirect.set_cookie(
         "access_token", new_access_token,
         httponly=True, samesite="lax", secure=False,
-        max_age=60 * 60 * 24 * 7,
+        # Même choix "rester connecté" qu'au login (porté par le claim
+        # "remember", déjà présent dans payload puisqu'on ne fait que
+        # re-signer le même jeton sans son claim "2fa_pending").
+        max_age=60 * 60 * 24 * 7 if payload.get("remember") else None,
     )
     return redirect
 
