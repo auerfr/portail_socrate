@@ -343,3 +343,75 @@ async def test_send_credentials_blocked_for_still_pending_member(admin_client: A
         follow_redirects=False,
     )
     assert resp.status_code == 400
+
+
+# ── Cohérence du parcours maçonnique (apprenti -> compagnon -> maître) ────────
+# Un passage de grade antérieur n'a jamais de date si le grade n'est pas
+# atteint — garde-fou qui aurait directement évité le bug signalé (dates de
+# passage Compagnon/Maître + date de départ remplies par autofill navigateur
+# sur un membre encore Apprenti).
+
+@pytest.mark.asyncio
+async def test_companion_and_master_dates_cleared_when_grade_is_apprenti(admin_client: AsyncClient, db: AsyncSession):
+    suffix = uuid.uuid4().hex[:8]
+    m = _make_member(suffix, status=MemberStatus.ACTIVE)
+    db.add(m)
+    await db.commit()
+
+    data = await _edit_form_data(m, masonic_grade=MasonicGrade.APPRENTI.value,
+                                  companion_date="2026-12-17", master_date="2026-12-17")
+    resp = await admin_client.post(f"/members/{m.id}/edit", data=data, follow_redirects=False)
+    assert resp.status_code in (302, 303), resp.text
+
+    r = await db.execute(select(Member).where(Member.id == m.id).execution_options(populate_existing=True))
+    refreshed = r.scalar_one()
+    assert refreshed.companion_date is None
+    assert refreshed.master_date is None
+
+
+@pytest.mark.asyncio
+async def test_master_date_cleared_when_grade_is_compagnon(admin_client: AsyncClient, db: AsyncSession):
+    suffix = uuid.uuid4().hex[:8]
+    m = _make_member(suffix, status=MemberStatus.ACTIVE)
+    db.add(m)
+    await db.commit()
+
+    data = await _edit_form_data(m, masonic_grade=MasonicGrade.COMPAGNON.value,
+                                  companion_date="2026-12-17", master_date="2026-12-17")
+    resp = await admin_client.post(f"/members/{m.id}/edit", data=data, follow_redirects=False)
+    assert resp.status_code in (302, 303), resp.text
+
+    r = await db.execute(select(Member).where(Member.id == m.id).execution_options(populate_existing=True))
+    refreshed = r.scalar_one()
+    assert refreshed.companion_date is not None
+    assert refreshed.master_date is None
+
+
+@pytest.mark.asyncio
+async def test_status_date_cleared_when_status_is_not_a_departure(admin_client: AsyncClient, db: AsyncSession):
+    suffix = uuid.uuid4().hex[:8]
+    m = _make_member(suffix, status=MemberStatus.ACTIVE)
+    db.add(m)
+    await db.commit()
+
+    data = await _edit_form_data(m, member_status=MemberStatus.ACTIVE.value, status_date="2026-12-17")
+    resp = await admin_client.post(f"/members/{m.id}/edit", data=data, follow_redirects=False)
+    assert resp.status_code in (302, 303), resp.text
+
+    r = await db.execute(select(Member).where(Member.id == m.id).execution_options(populate_existing=True))
+    assert r.scalar_one().status_date is None
+
+
+@pytest.mark.asyncio
+async def test_status_date_kept_when_status_is_a_real_departure(admin_client: AsyncClient, db: AsyncSession):
+    suffix = uuid.uuid4().hex[:8]
+    m = _make_member(suffix, status=MemberStatus.ACTIVE)
+    db.add(m)
+    await db.commit()
+
+    data = await _edit_form_data(m, member_status=MemberStatus.RESIGNED.value, status_date="2026-12-17")
+    resp = await admin_client.post(f"/members/{m.id}/edit", data=data, follow_redirects=False)
+    assert resp.status_code in (302, 303), resp.text
+
+    r = await db.execute(select(Member).where(Member.id == m.id).execution_options(populate_existing=True))
+    assert r.scalar_one().status_date == date(2026, 12, 17)

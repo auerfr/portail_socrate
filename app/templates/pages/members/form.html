@@ -68,9 +68,13 @@
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Date de naissance</label>
-          <input type="date" name="birth_date" autocomplete="off"
-                 value="{{ target.birth_date.strftime('%Y-%m-%d') if target and target.birth_date else '' }}"
-                 class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+          <div class="flex gap-2 items-center">
+            <input type="date" id="birth_date" name="birth_date" autocomplete="off"
+                   value="{{ target.birth_date.strftime('%Y-%m-%d') if target and target.birth_date else '' }}"
+                   class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+            <button type="button" onclick="document.getElementById('birth_date').value=''"
+                    class="shrink-0 text-xs text-gray-400 hover:text-gray-600 underline">Effacer</button>
+          </div>
         </div>
 
         <div>
@@ -151,39 +155,59 @@
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Date d'entrée dans la loge</label>
-          <input type="date" name="membership_start_date" autocomplete="off"
-                 value="{{ target.membership_start_date.strftime('%Y-%m-%d') if target and target.membership_start_date else '' }}"
-                 class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+          <div class="flex gap-2 items-center">
+            <input type="date" id="membership_start_date" name="membership_start_date" autocomplete="off"
+                   value="{{ target.membership_start_date.strftime('%Y-%m-%d') if target and target.membership_start_date else '' }}"
+                   class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+            <button type="button" onclick="document.getElementById('membership_start_date').value=''"
+                    class="shrink-0 text-xs text-gray-400 hover:text-gray-600 underline">Effacer</button>
+          </div>
         </div>
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Date de départ
             <span class="text-xs font-normal text-gray-400">(démission, radiation, décès)</span>
           </label>
-          <input type="date" name="status_date" autocomplete="off"
-                 value="{{ target.status_date.strftime('%Y-%m-%d') if target and target.status_date else '' }}"
-                 class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+          <div class="flex gap-2 items-center">
+            <input type="date" id="status_date" name="status_date" autocomplete="off"
+                   value="{{ target.status_date.strftime('%Y-%m-%d') if target and target.status_date else '' }}"
+                   class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+            <button type="button" onclick="document.getElementById('status_date').value=''"
+                    class="shrink-0 text-xs text-gray-400 hover:text-gray-600 underline">Effacer</button>
+          </div>
         </div>
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Date d'initiation</label>
-          <input type="date" name="initiation_date" autocomplete="off"
-                 value="{{ target.initiation_date.strftime('%Y-%m-%d') if target and target.initiation_date else '' }}"
-                 class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+          <div class="flex gap-2 items-center">
+            <input type="date" id="initiation_date" name="initiation_date" autocomplete="off"
+                   value="{{ target.initiation_date.strftime('%Y-%m-%d') if target and target.initiation_date else '' }}"
+                   class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+            <button type="button" onclick="document.getElementById('initiation_date').value=''"
+                    class="shrink-0 text-xs text-gray-400 hover:text-gray-600 underline">Effacer</button>
+          </div>
         </div>
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Passage Compagnon</label>
-          <input type="date" name="companion_date" autocomplete="off"
-                 value="{{ target.companion_date.strftime('%Y-%m-%d') if target and target.companion_date else '' }}"
-                 class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+          <div class="flex gap-2 items-center">
+            <input type="date" id="companion_date" name="companion_date" autocomplete="off"
+                   value="{{ target.companion_date.strftime('%Y-%m-%d') if target and target.companion_date else '' }}"
+                   class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+            <button type="button" onclick="document.getElementById('companion_date').value=''"
+                    class="shrink-0 text-xs text-gray-400 hover:text-gray-600 underline">Effacer</button>
+          </div>
         </div>
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Élévation Maître</label>
-          <input type="date" name="master_date" autocomplete="off"
-                 value="{{ target.master_date.strftime('%Y-%m-%d') if target and target.master_date else '' }}"
-                 class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+          <div class="flex gap-2 items-center">
+            <input type="date" id="master_date" name="master_date" autocomplete="off"
+                   value="{{ target.master_date.strftime('%Y-%m-%d') if target and target.master_date else '' }}"
+                   class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+            <button type="button" onclick="document.getElementById('master_date').value=''"
+                    class="shrink-0 text-xs text-gray-400 hover:text-gray-600 underline">Effacer</button>
+          </div>
         </div>
 
         <div class="sm:col-span-2">
@@ -375,4 +399,29 @@
   {% endif %}
 
 </div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// Certains navigateurs (notamment en PWA) pré-remplissent silencieusement
+// un champ date vide avec une valeur d'un autre formulaire/historique, sans
+// que rien n'ait été enregistré. Pour éviter toute confusion (voire un
+// enregistrement accidentel de cette valeur non voulue), on force chaque
+// champ date à sa vraie valeur en base dès le chargement de la page —
+// après tout script d'autofill qui aurait pu s'exécuter avant.
+document.addEventListener('DOMContentLoaded', function () {
+  var realValues = {
+    birth_date: {{ (target.birth_date.strftime('%Y-%m-%d') if target and target.birth_date else '') | tojson }},
+    membership_start_date: {{ (target.membership_start_date.strftime('%Y-%m-%d') if target and target.membership_start_date else '') | tojson }},
+    status_date: {{ (target.status_date.strftime('%Y-%m-%d') if target and target.status_date else '') | tojson }},
+    initiation_date: {{ (target.initiation_date.strftime('%Y-%m-%d') if target and target.initiation_date else '') | tojson }},
+    companion_date: {{ (target.companion_date.strftime('%Y-%m-%d') if target and target.companion_date else '') | tojson }},
+    master_date: {{ (target.master_date.strftime('%Y-%m-%d') if target and target.master_date else '') | tojson }}
+  };
+  Object.keys(realValues).forEach(function (id) {
+    var el = document.getElementById(id);
+    if (el) el.value = realValues[id];
+  });
+});
+</script>
 {% endblock %}

@@ -772,12 +772,26 @@ async def member_update(
         target.status_date            = parse_date(status_date)
         await _assign_office(db, member_id, int(office_id) if office_id.isdigit() else None)
 
+        # Cohérence du parcours maçonnique : apprenti -> (qqs années) ->
+        # compagnon -> (qqs années) -> maître. Une date de passage n'a de
+        # sens que si le grade correspondant est bien atteint — on l'efface
+        # sinon (ex : saisie/autofill malencontreuse sur un apprenti).
+        if target.masonic_grade == MasonicGrade.APPRENTI:
+            target.companion_date = None
+            target.master_date = None
+        elif target.masonic_grade == MasonicGrade.COMPAGNON:
+            target.master_date = None
+
+        leaving = {MemberStatus.RESIGNED, MemberStatus.STRUCK, MemberStatus.DECEASED}
+        # Date de départ : n'a de sens que pour un statut de départ.
+        if target.status not in leaving:
+            target.status_date = None
+
         # Démission / radiation / décès → auto-remplir la date de départ si
         # absente. La cotisation de l'année en cours N'EST PAS exemptée
         # automatiquement : la loge applique la règle "capitation due en
         # année pleine" — le membre reste redevable de l'année de son départ
         # (à exempter manuellement au cas par cas si besoin réel).
-        leaving = {MemberStatus.RESIGNED, MemberStatus.STRUCK, MemberStatus.DECEASED}
         if target.status in leaving and prev_status not in leaving:
             if not target.status_date:
                 target.status_date = date.today()
