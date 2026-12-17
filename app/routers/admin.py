@@ -1188,6 +1188,7 @@ async def admin_invitation_send(
 ):
     """Envoie (ou renvoie) l'accès à ce membre : compte + lien + guide en PJ."""
     from app.services.member_access import send_access_email, build_guide_pdf
+    from app.services.masonic_year import get_current_masonic_year_label
     from app.config import get_settings
     actor_user, actor_member = ctx
     m = (await db.execute(select(Member).where(Member.id == member_id))).scalar_one_or_none()
@@ -1202,7 +1203,8 @@ async def admin_invitation_send(
 
     settings = get_settings()
     base_url = str(request.base_url).rstrip("/")
-    guide_pdf = build_guide_pdf(settings.lodge_name, base_url)
+    bureau_year = await get_current_masonic_year_label(db)
+    guide_pdf = build_guide_pdf(settings.lodge_name, base_url, bureau_year)
     ok, err = await send_access_email(db, m, base_url, guide_pdf)
 
     await log_audit(

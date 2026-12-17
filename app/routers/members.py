@@ -1148,9 +1148,11 @@ async def send_credentials(
     from app.config import get_settings
     from app.services.email import _send_raw
     from app.services.member_access import build_guide_pdf
+    from app.services.masonic_year import get_current_masonic_year_label
     settings = get_settings()
     portal_url = settings.portal_url.rstrip("/") or f"https://{settings.lodge_domain}"
-    guide_pdf = build_guide_pdf(settings.lodge_name, portal_url)
+    bureau_year = await get_current_masonic_year_label(db)
+    guide_pdf = build_guide_pdf(settings.lodge_name, portal_url, bureau_year)
 
     subject = f"[{settings.lodge_name}] Vos identifiants de connexion"
     text_body = f"""Bonjour {target.first_name} {target.last_name},

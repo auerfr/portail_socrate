@@ -262,13 +262,13 @@
       {% if is_new %}
       <p class="text-xs text-gray-500 mb-4">Laisser vide si le membre n'a pas encore de compte.</p>
       {% elif can_create_account %}
-      <p class="text-xs text-gray-500 mb-4">Ce membre n'a pas encore de compte — renseignez un identifiant pour lui en créer un. Vous pourrez ensuite lui envoyer ses identifiants par email ci-dessous, une fois le compte enregistré.</p>
+      <p class="text-xs text-gray-500 mb-4">Ce membre n'a pas encore de compte — un identifiant (pré-rempli avec son email) est proposé ci-dessous ; modifiez-le si besoin puis enregistrez pour créer le compte. Vous pourrez ensuite lui envoyer ses identifiants par email ci-dessous, une fois le compte enregistré.</p>
       {% endif %}
       <div class="grid sm:grid-cols-2 gap-4">
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Identifiant de connexion</label>
           <input type="text" name="login" autocomplete="off"
-                 value="{{ target_user.login if target_user else '' }}"
+                 value="{{ target_user.login if target_user else (target.email if can_create_account and target.email else '') }}"
                  class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500"
                  placeholder="ex: jdupont">
         </div>

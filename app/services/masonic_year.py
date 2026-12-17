@@ -16,6 +16,14 @@ from app.models.finance import BudgetLine
 from app.models.lodge import LodgeOffice, MasonicYear
 
 
+async def get_current_masonic_year_label(db: AsyncSession) -> Optional[str]:
+    """Libellé de l'année maçonnique courante (ex: "2026-2027"), ou None si
+    aucune n'est marquée courante."""
+    r = await db.execute(select(MasonicYear).where(MasonicYear.is_current == True).limit(1))
+    year = r.scalar_one_or_none()
+    return year.label if year else None
+
+
 async def create_new_masonic_year(
     db: AsyncSession,
     label: str,

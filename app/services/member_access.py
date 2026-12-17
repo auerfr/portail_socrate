@@ -109,7 +109,7 @@ async def ensure_user_account(db, member: Member) -> User:
 
 # ── Guide utilisateur (PDF) ────────────────────────────────────────────────
 
-def build_guide_pdf(lodge_name: str, portal_url: str) -> bytes:
+def build_guide_pdf(lodge_name: str, portal_url: str, bureau_year_label: Optional[str] = None) -> bytes:
     """Génère le guide utilisateur en PDF (reportlab, mêmes conventions que
     les autres exports du portail — cf. app/routers/meetings.py)."""
     import io
@@ -262,22 +262,20 @@ def build_guide_pdf(lodge_name: str, portal_url: str) -> bytes:
         ], bulletType="bullet", start="•"),
         Spacer(1, 0.3 * cm),
 
-        box(
-            "Le bureau affiché est celui de 2025-2026",
-            "Les officiers actuellement affichés sur le portail correspondent au bureau de "
-            "l'année maçonnique 2025-2026. Ce bureau sera mis à jour en septembre, lors de "
-            "l'installation du nouveau bureau.",
-        ),
-        Spacer(1, 0.3 * cm),
+    ]
 
-        box(
-            "Une formation aux outils sera organisée",
-            "Une formation à l'utilisation du portail sera organisée par visioconférence, avec "
-            "plusieurs créneaux proposés au choix pour s'adapter aux disponibilités de chacun. "
-            "Les dates seront communiquées prochainement.",
-        ),
-        Spacer(1, 0.4 * cm),
+    if bureau_year_label:
+        elems += [
+            box(
+                f"Le bureau affiché est celui de {bureau_year_label}",
+                "Les officiers actuellement affichés sur le portail correspondent au bureau de "
+                f"l'année maçonnique {bureau_year_label}. Ce bureau est mis à jour après chaque "
+                "installation, généralement en septembre.",
+            ),
+            Spacer(1, 0.3 * cm),
+        ]
 
+    elems += [
         HRFlowable(width="100%", color=colors.HexColor("#e5e7eb"), thickness=0.5),
         Spacer(1, 0.2 * cm),
         Paragraph(
@@ -388,9 +386,12 @@ async def run_bulk_access_send(
     app.services.mailing.send_campaign_async)."""
     settings = get_settings()
     base_url = (portal_url or settings.portal_url or f"https://{settings.lodge_domain}").rstrip("/")
-    guide_pdf = build_guide_pdf(settings.lodge_name, base_url)
 
     async with AsyncSessionLocal() as db:
+        from app.services.masonic_year import get_current_masonic_year_label
+        bureau_year = await get_current_masonic_year_label(db)
+        guide_pdf = build_guide_pdf(settings.lodge_name, base_url, bureau_year)
+
         stmt = select(Member).where(Member.status == MemberStatus.ACTIVE)
         if member_ids is not None:
             stmt = stmt.where(Member.id.in_(member_ids))
