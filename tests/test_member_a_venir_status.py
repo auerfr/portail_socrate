@@ -234,3 +234,91 @@ async def test_lodge_stats_excludes_pending_from_current_but_counts_as_upcoming(
     assert after["projected_arrivals"] >= after["known_upcoming_arrivals"]
     # ...mais PAS dans l'effectif courant (pas encore membres à proprement parler).
     assert after["kpi"]["members"] == before["kpi"]["members"]
+
+
+# ── Création du compte d'accès depuis la fiche, une fois le membre actif ──────
+
+async def _edit_form_data(target: Member, **overrides) -> dict:
+    data = dict(
+        last_name=target.last_name, first_name=target.first_name, email=target.email,
+        masonic_grade=target.masonic_grade.value, membership_type=target.membership_type.value,
+        member_status=MemberStatus.ACTIVE.value,
+    )
+    data.update(overrides)
+    return data
+
+
+@pytest.mark.asyncio
+async def test_cannot_create_login_while_still_a_venir(admin_client: AsyncClient, db: AsyncSession):
+    """Tant que le membre est encore « à venir », le formulaire ne doit jamais
+    créer de compte même si un identifiant est soumis (garde-fou côté route,
+    pas seulement côté template)."""
+    suffix = uuid.uuid4().hex[:8]
+    pending = _make_member(suffix)
+    db.add(pending)
+    await db.commit()
+
+    data = await _edit_form_data(pending, member_status=MemberStatus.A_VENIR.value,
+                                  login=f"login{suffix}", password="whatever123")
+    resp = await admin_client.post(f"/members/{pending.id}/edit", data=data, follow_redirects=False)
+    assert resp.status_code in (302, 303)
+
+    r = await db.execute(select(User).where(User.login == f"login{suffix}"))
+    assert r.scalar_one_or_none() is None
+
+
+@pytest.mark.asyncio
+async def test_activating_and_creating_login_in_same_submit_works(admin_client: AsyncClient, db: AsyncSession):
+    """Passage A_VENIR -> ACTIVE et création du compte d'accès en un seul
+    envoi de formulaire (cas réel : l'admin active le membre et lui crée
+    tout de suite son compte) — le changement de statut doit être pris en
+    compte avant la vérification qui autorise la création du compte."""
+    suffix = uuid.uuid4().hex[:8]
+    pending = _make_member(suffix)
+    db.add(pending)
+    await db.commit()
+
+    data = await _edit_form_data(pending, member_status=MemberStatus.ACTIVE.value,
+                                  login=f"login{suffix}", password="whatever123", send_access="")
+    resp = await admin_client.post(f"/members/{pending.id}/edit", data=data, follow_redirects=False)
+    assert resp.status_code in (302, 303), resp.text
+
+    r = await db.execute(select(User).where(User.login == f"login{suffix}"))
+    created = r.scalar_one_or_none()
+    assert created is not None
+    assert created.member_id == pending.id
+
+    r2 = await db.execute(select(Member).where(Member.id == pending.id).execution_options(populate_existing=True))
+    assert r2.scalar_one().status == MemberStatus.ACTIVE
+
+
+@pytest.mark.asyncio
+async def test_after_inline_creation_send_credentials_box_works(admin_client: AsyncClient, db: AsyncSession):
+    """Une fois le compte créé depuis la fiche (cas du membre « à venir »
+    qu'on vient d'activer), la case existante « Envoyer les identifiants par
+    email » (mot de passe temporaire, /members/{id}/send-credentials) doit
+    fonctionner normalement — aucun mécanisme dédié supplémentaire n'est
+    nécessaire, elle ne fait que réapparaître car target_user existe désormais."""
+    suffix = uuid.uuid4().hex[:8]
+    pending = _make_member(suffix)
+    db.add(pending)
+    await db.commit()
+
+    data = await _edit_form_data(pending, login=f"login{suffix}", password="whatever123")
+    resp = await admin_client.post(f"/members/{pending.id}/edit", data=data, follow_redirects=False)
+    assert resp.status_code in (302, 303), resp.text
+
+    r = await db.execute(select(User).where(User.login == f"login{suffix}"))
+    created = r.scalar_one_or_none()
+    assert created is not None
+
+    resp2 = await admin_client.post(
+        f"/members/{pending.id}/send-credentials",
+        data={"temp_password": "Socrate2024!"},
+        follow_redirects=False,
+    )
+    assert resp2.status_code in (302, 303), resp2.text
+
+    r2 = await db.execute(select(User).where(User.id == created.id).execution_options(populate_existing=True))
+    from app.dependencies import verify_password
+    assert verify_password("Socrate2024!", r2.scalar_one().password_hash)

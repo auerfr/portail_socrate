@@ -686,6 +686,7 @@ async def member_update(
     program_optin:         str = Form(""),
     pin_code:              str = Form(""),
     login:                 str = Form(""),
+    password:              str = Form(""),
     is_admin:              str = Form(""),
     dietary_restrictions:  str = Form("NONE"),
     dietary_notes:         str = Form(""),
@@ -826,6 +827,21 @@ async def member_update(
                     target_user.login = new_login
             if user.is_admin:
                 target_user.is_admin = bool(is_admin)
+        elif (user.is_admin or can_manage_members(current_member)) and target.status == MemberStatus.ACTIVE:
+            # Pas encore de compte (ex: membre « à venir » qu'on vient
+            # d'activer) — en créer un, comme à la création du membre.
+            # Jamais pour un membre encore A_VENIR (pas encore initié) :
+            # le formulaire ne propose d'ailleurs pas les champs dans ce cas.
+            new_login = login.strip().lower()
+            existing = await db.execute(select(User).where(User.login == new_login))
+            if not existing.scalar_one_or_none():
+                db.add(User(
+                    member_id=member_id,
+                    login=new_login,
+                    password_hash=hash_password(password or "changeme123"),
+                    is_active=True,
+                    is_admin=bool(is_admin) and user.is_admin,
+                ))
 
     await db.commit()
     return RedirectResponse(url=f"/members/{member_id}", status_code=302)
