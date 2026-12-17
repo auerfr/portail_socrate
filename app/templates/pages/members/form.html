@@ -105,7 +105,8 @@
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Grade</label>
-          <select name="masonic_grade" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+          <select name="masonic_grade" id="masonic_grade" onchange="updateMasonicDateVisibility()"
+                  class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
             {% for g in MasonicGrade %}
             <option value="{{ g.value }}"
               {% if (form_data and form_data.masonic_grade == g.value) or (target and target.masonic_grade == g) %}selected{% endif %}>
@@ -131,7 +132,8 @@
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Statut</label>
-          <select name="member_status" class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
+          <select name="member_status" id="member_status" onchange="updateMasonicDateVisibility()"
+                  class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
             {% for s in MemberStatus %}
             <option value="{{ s.value }}"
               {% if (form_data and form_data.member_status == s.value) or (target and target.status == s) %}selected{% endif %}>
@@ -168,7 +170,10 @@
           <label class="block text-sm font-medium text-gray-700 mb-1">Date de départ
             <span class="text-xs font-normal text-gray-400">(démission, radiation, décès)</span>
           </label>
-          <div class="flex gap-2 items-center">
+          <p id="status_date_hint" class="hidden text-xs text-gray-400 italic bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+            Non concerné — ce membre n'est pas en statut de départ.
+          </p>
+          <div id="status_date_field" class="flex gap-2 items-center">
             <input type="date" id="status_date" name="status_date" autocomplete="off"
                    value="{{ target.status_date.strftime('%Y-%m-%d') if target and target.status_date else '' }}"
                    class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
@@ -190,7 +195,10 @@
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Passage Compagnon</label>
-          <div class="flex gap-2 items-center">
+          <p id="companion_date_hint" class="hidden text-xs text-gray-400 italic bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+            Non concerné — ce membre est encore Apprenti.
+          </p>
+          <div id="companion_date_field" class="flex gap-2 items-center">
             <input type="date" id="companion_date" name="companion_date" autocomplete="off"
                    value="{{ target.companion_date.strftime('%Y-%m-%d') if target and target.companion_date else '' }}"
                    class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
@@ -201,7 +209,10 @@
 
         <div>
           <label class="block text-sm font-medium text-gray-700 mb-1">Élévation Maître</label>
-          <div class="flex gap-2 items-center">
+          <p id="master_date_hint" class="hidden text-xs text-gray-400 italic bg-gray-50 border border-gray-200 rounded-lg px-3 py-2">
+            Non concerné — ce membre n'est pas encore Maître.
+          </p>
+          <div id="master_date_field" class="flex gap-2 items-center">
             <input type="date" id="master_date" name="master_date" autocomplete="off"
                    value="{{ target.master_date.strftime('%Y-%m-%d') if target and target.master_date else '' }}"
                    class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-loge-500">
@@ -403,6 +414,31 @@
 
 {% block scripts %}
 <script>
+// Certains navigateurs (notamment en PWA/iOS) affichent la date du jour
+// dans un champ <input type="date"> vide, par simple effet d'affichage
+// (le champ reste bien vide côté serveur, rien n'est enregistré) — ce qui
+// prête à confusion. Plutôt que de lutter contre cet affichage, on masque
+// carrément le champ quand il ne peut pas s'appliquer au grade/statut
+// actuellement sélectionné, et on affiche à la place un message explicite.
+function updateMasonicDateVisibility() {
+  var gradeEl = document.getElementById('masonic_grade');
+  var statusEl = document.getElementById('member_status');
+  var grade = gradeEl ? gradeEl.value : null;
+  var status = statusEl ? statusEl.value : null;
+  var leavingStatuses = ['RESIGNED', 'STRUCK', 'DECEASED'];
+
+  function toggle(fieldId, hintId, applicable) {
+    var field = document.getElementById(fieldId);
+    var hint = document.getElementById(hintId);
+    if (field) field.style.display = applicable ? '' : 'none';
+    if (hint) hint.classList.toggle('hidden', applicable);
+  }
+
+  toggle('companion_date_field', 'companion_date_hint', grade === 'COMPAGNON' || grade === 'MAITRE');
+  toggle('master_date_field', 'master_date_hint', grade === 'MAITRE');
+  toggle('status_date_field', 'status_date_hint', leavingStatuses.indexOf(status) !== -1);
+}
+
 // Certains navigateurs (notamment en PWA) pré-remplissent silencieusement
 // un champ date vide avec une valeur d'un autre formulaire/historique, sans
 // que rien n'ait été enregistré. Pour éviter toute confusion (voire un
@@ -422,6 +458,7 @@ document.addEventListener('DOMContentLoaded', function () {
     var el = document.getElementById(id);
     if (el) el.value = realValues[id];
   });
+  updateMasonicDateVisibility();
 });
 </script>
 {% endblock %}
