@@ -322,3 +322,24 @@ async def test_after_inline_creation_send_credentials_box_works(admin_client: As
     r2 = await db.execute(select(User).where(User.id == created.id).execution_options(populate_existing=True))
     from app.dependencies import verify_password
     assert verify_password("Socrate2024!", r2.scalar_one().password_hash)
+
+
+@pytest.mark.asyncio
+async def test_send_credentials_blocked_for_still_pending_member(admin_client: AsyncClient, db: AsyncSession):
+    """Même un membre « à venir » qui aurait déjà un compte (cas legacy) ne
+    doit jamais recevoir d'identifiants tant qu'il n'est pas Actif — même
+    garde-fou que pour l'envoi d'accès classique (admin_invitation_send)."""
+    suffix = uuid.uuid4().hex[:8]
+    pending = _make_member(suffix)
+    db.add(pending)
+    await db.flush()
+    db.add(User(member_id=pending.id, login=f"legacy{suffix}",
+                password_hash=hash_password("oldpass123"), is_active=True, is_admin=False))
+    await db.commit()
+
+    resp = await admin_client.post(
+        f"/members/{pending.id}/send-credentials",
+        data={"temp_password": "Socrate2024!"},
+        follow_redirects=False,
+    )
+    assert resp.status_code == 400

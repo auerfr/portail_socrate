@@ -1112,6 +1112,11 @@ async def send_credentials(
     if not target:
         raise HTTPException(status_code=404)
 
+    # Jamais d'identifiants envoyés à un membre « à venir » (pas encore
+    # initié) — même garde-fou que admin_invitation_send.
+    if target.status != MemberStatus.ACTIVE:
+        raise HTTPException(status_code=400, detail="Ce membre n'est pas actif")
+
     user_result = await db.execute(select(User).where(User.member_id == member_id))
     target_user = user_result.scalar_one_or_none()
     if not target_user:
@@ -1128,8 +1133,10 @@ async def send_credentials(
     # Envoi de l'email
     from app.config import get_settings
     from app.services.email import _send_raw
+    from app.services.member_access import build_guide_pdf
     settings = get_settings()
     portal_url = settings.portal_url.rstrip("/") or f"https://{settings.lodge_domain}"
+    guide_pdf = build_guide_pdf(settings.lodge_name, portal_url)
 
     subject = f"[{settings.lodge_name}] Vos identifiants de connexion"
     text_body = f"""Bonjour {target.first_name} {target.last_name},
@@ -1150,6 +1157,10 @@ Connectez-vous ici : {portal_url}
   → Menu profil → "Modifier mon profil" → section Compte d'accès
   → Ou directement : {portal_url}/auth/password
 
+Vous trouverez ci-joint un petit guide d'utilisation du portail (identifiant/mot de passe,
+FAQ, et comment activer la double authentification si vous le souhaitez) — également
+consultable en ligne sur {portal_url}/guide et {portal_url}/faq.
+
 Cordialement,
 L'administration du Portail"""
 
@@ -1166,6 +1177,9 @@ identifiant propre au portail, du type « prenom.nom ». Vous pouvez aussi vous 
   Se connecter au portail →
 </a></p>
 <p style="color:#e53e3e">⚠ Changez votre mot de passe dès votre première connexion via Menu profil → Compte d'accès.</p>
+<p>Vous trouverez ci-joint un petit <strong>guide d'utilisation du portail</strong> (identifiant/mot de passe,
+FAQ, et comment activer la <strong>double authentification</strong> si vous le souhaitez) — également consultable
+en ligne sur <a href="{portal_url}/guide">{portal_url}/guide</a> et <a href="{portal_url}/faq">{portal_url}/faq</a>.</p>
 <hr><p style="color:#888;font-size:12px">Portail {settings.lodge_name}</p>"""
 
     try:
@@ -1174,6 +1188,7 @@ identifiant propre au portail, du type « prenom.nom ». Vous pouvez aussi vous 
             subject=subject,
             html=html_body,
             text=text_body,
+            attachments=[("guide-utilisateur-portail.pdf", guide_pdf, "application/pdf")],
             recipient_type="MEMBER",
         )
         return RedirectResponse(

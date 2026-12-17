@@ -186,6 +186,33 @@ def build_guide_pdf(lodge_name: str, portal_url: str) -> bytes:
         ], bulletType="1", start="1"),
         Spacer(1, 0.3 * cm),
 
+        Paragraph("Sécuriser votre compte (recommandé)", h2),
+        Paragraph(
+            "La double authentification (2FA) protège votre compte même si votre mot de passe est "
+            "compromis. Fortement recommandée pour tous les membres, mais facultative.",
+            normal,
+        ),
+        Spacer(1, 0.1 * cm),
+        ListFlowable([
+            ListItem(Paragraph(
+                f"Allez dans <b>Profil → Changer le mot de passe</b> (ou directement "
+                f"<a href='{portal_url}/auth/2fa/setup' color='#2c7a7b'>{portal_url}/auth/2fa/setup</a>) — "
+                "la section 2FA est en bas de page.",
+                normal,
+            )),
+            ListItem(Paragraph(
+                "Cliquez sur <b>« Activer »</b> et installez une application d'authentification "
+                "(Google Authenticator, Authy, Aegis…).",
+                normal,
+            )),
+            ListItem(Paragraph(
+                "Scannez le QR code avec l'application et saisissez le code à 6 chiffres affiché "
+                "pour confirmer.",
+                normal,
+            )),
+        ], bulletType="1", start="1"),
+        Spacer(1, 0.3 * cm),
+
         Paragraph("Ce que vous pouvez faire sur le portail", h2),
         Paragraph(
             "Le portail regroupe les outils utiles à la vie de la loge. Selon votre grade "
